@@ -52,6 +52,7 @@ class AMPProxy(amp.AMP):
         if name in cd:
             # If the command is there, then we forward stuff to it.
             commandClass, _responderFunc = cd[name]
+
             # We need to wrap the doWork function because the wrapping
             # call doesn't pass the command as first argument since it
             # thinks that we are the actual receivers and callable is

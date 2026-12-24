@@ -61,7 +61,7 @@ class AMPouleService(service.Service):
             # first cycle in order to wait for signal handlers to be
             # installed.
             reactor.callLater(0, self.pool.start)
-        except:
+        except Exception:
             import traceback
 
             print(traceback.format_exc())

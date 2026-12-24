@@ -5,16 +5,16 @@ import random
 import signal
 import time
 
+from twisted.internet import defer, error, task
+
+from ampoule import commands, main
+from twisted import logger
+
 choice = random.choice
 now = time.time
 count = functools.partial(next, itertools.count())
 pop = heapq.heappop
 
-from twisted.internet import defer, error, task
-from twisted.python.failure import Failure
-
-from ampoule import commands, main
-from twisted import logger
 
 log = logger.Logger()
 
