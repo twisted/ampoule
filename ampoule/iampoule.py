@@ -1,5 +1,6 @@
 from zope.interface import Interface
 
+
 class IStarter(Interface):
     def startAMPProcess(ampChild, ampParent=None):
         """
@@ -21,4 +22,3 @@ class IStarter(Interface):
         @return: a tuple of the child process and the deferred finished.
                  finished triggers when the subprocess dies for any reason.
         """
-

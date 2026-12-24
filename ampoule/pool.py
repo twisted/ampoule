@@ -1,26 +1,25 @@
-import time
-import random
+import functools
 import heapq
 import itertools
-import functools
+import random
 import signal
+import time
+
 choice = random.choice
 now = time.time
 count = functools.partial(next, itertools.count())
 pop = heapq.heappop
 
-from twisted import logger
-from twisted.internet import defer, task, error
+from twisted.internet import defer, error, task
 from twisted.python.failure import Failure
 
 from ampoule import commands, main
-
-
+from twisted import logger
 
 log = logger.Logger()
 
 
-STATS_TEMPLATE = u"""ProcessPool stats:
+STATS_TEMPLATE = """ProcessPool stats:
     workers:       {w}
     timeout:       {t}
     parent:        {p}
@@ -75,9 +74,20 @@ class ProcessPool(object):
     started = False
     name = None
 
-    def __init__(self, ampChild=None, ampParent=None, min=5, max=20,
-                 name=None, maxIdle=20, recycleAfter=500, starter=None,
-                 timeout=None, timeout_signal=DIE, ampChildArgs=()):
+    def __init__(
+        self,
+        ampChild=None,
+        ampParent=None,
+        min=5,
+        max=20,
+        name=None,
+        maxIdle=20,
+        recycleAfter=500,
+        starter=None,
+        timeout=None,
+        timeout_signal=DIE,
+        ampChildArgs=(),
+    ):
         self.starter = starter
         self.ampChildArgs = tuple(ampChildArgs)
         if starter is None:
@@ -86,6 +96,7 @@ class ProcessPool(object):
         self.ampChild = ampChild
         if ampChild is None:
             from ampoule.child import AMPChild
+
             self.ampChild = AMPChild
         self.min = min
         self.max = max
@@ -152,14 +163,13 @@ class ProcessPool(object):
         """
         Adds the newly created child process to the pool.
         """
+
         def fatal(reason, child):
-            log.error(
-                u'FATAL: Process exited.\n\t{r}', r=reason.getErrorMessage()
-            )
+            log.error("FATAL: Process exited.\n\t{r}", r=reason.getErrorMessage())
             self._pruneProcess(child)
 
         def dieGently(data, child):
-            log.info(u'STOPPING: {s}', s=data)
+            log.info("STOPPING: {s}", s=data)
             self._pruneProcess(child)
 
         self.processes.add(child)
@@ -211,13 +221,12 @@ class ProcessPool(object):
             # returning before the new process is created.
             return
         startAMPProcess = self.starter.startAMPProcess
-        child, finished = startAMPProcess(self.ampChild,
-                                          ampParent=self.ampParent,
-                                          ampChildArgs=self.ampChildArgs)
+        child, finished = startAMPProcess(
+            self.ampChild, ampParent=self.ampParent, ampChildArgs=self.ampChildArgs
+        )
         return self._addProcess(child, finished)
 
-    def _cb_doWork(self, command, _timeout=None, _deadline=None,
-                   **kwargs):
+    def _cb_doWork(self, command, _timeout=None, _deadline=None, **kwargs):
         """
         Go and call the command.
 
@@ -239,14 +248,12 @@ class ProcessPool(object):
             def cancelCall(call):
                 if call is not None and call.active():
                     call.cancel()
+
             cancelCall(timeoutCall)
             cancelCall(deadlineCall)
             self.busy.discard(child)
 
-            alreadyDead = (
-                is_error and
-                result.check(error.ProcessTerminated)
-            )
+            alreadyDead = is_error and result.check(error.ProcessTerminated)
 
             if not (die or alreadyDead):
                 # we are not marked to be removed, so add us back to
@@ -288,17 +295,20 @@ class ProcessPool(object):
 
         if timeout is not None:
             from twisted.internet import reactor
+
             timeoutCall = reactor.callLater(timeout, self._handleTimeout, child)
 
         if _deadline is not None:
             from twisted.internet import reactor
-            delay = max(0, _deadline - reactor.seconds())
-            deadlineCall = reactor.callLater(delay, self._handleTimeout,
-                                             child)
 
-        return defer.maybeDeferred(child.callRemote, command, **kwargs
-            ).addCallback(_returned, child
-            ).addErrback(_returned, child, is_error=True)
+            delay = max(0, _deadline - reactor.seconds())
+            deadlineCall = reactor.callLater(delay, self._handleTimeout, child)
+
+        return (
+            defer.maybeDeferred(child.callRemote, command, **kwargs)
+            .addCallback(_returned, child)
+            .addErrback(_returned, child, is_error=True)
+        )
 
     def callRemote(self, *args, **kwargs):
         """
@@ -315,7 +325,7 @@ class ProcessPool(object):
 
         @param kwargs: dictionary containing the arguments for the command.
         """
-        if self.ready: # there are unused processes, let's use them
+        if self.ready:  # there are unused processes, let's use them
             return self._cb_doWork(command, **kwargs)
         else:
             if len(self.processes) < self.max:
@@ -348,7 +358,8 @@ class ProcessPool(object):
                 child = self.ready.pop()
             else:
                 child = choice(list(self.processes))
-        child.callRemote(commands.Shutdown
+        child.callRemote(
+            commands.Shutdown
             # This is needed for timeout handling, the reason is pretty hard
             # to explain but I'll try to:
             # There's another small race condition in the system. If the
@@ -359,7 +370,7 @@ class ProcessPool(object):
             # errback that we got originally, for this reason we need to
             # trap it now so that it doesn't raise by not being handled.
             # Does this even make sense to you?
-            ).addErrback(lambda reason: reason.trap(error.ProcessTerminated))
+        ).addErrback(lambda reason: reason.trap(error.ProcessTerminated))
         return self._finishCallbacks[child]
 
     def adjustPoolSize(self, min=None, max=None):
@@ -373,16 +384,15 @@ class ProcessPool(object):
         if max is None:
             max = self.max
 
-        assert min >= 0, 'minimum is negative'
-        assert min <= max, 'minimum is greater than maximum'
+        assert min >= 0, "minimum is negative"
+        assert min <= max, "minimum is greater than maximum"
 
         self.min = min
         self.max = max
 
         l = []
         if self.started:
-
-            for i in range(len(self.processes)-self.max):
+            for i in range(len(self.processes) - self.max):
                 l.append(self.stopAWorker())
             while len(self.processes) < self.min:
                 self.startAWorker()
@@ -395,6 +405,7 @@ class ProcessPool(object):
         """
         self.finished = True
         l = [self.stopAWorker(process) for process in self.processes]
+
         def _cb(_):
             if self.looping.running:
                 self.looping.stop()
@@ -410,10 +421,12 @@ class ProcessPool(object):
             c=self.ampChild,
             i=self.maxIdle,
             r=self.recycleAfter,
-            s=self.starter
+            s=self.starter,
         )
 
+
 pp = None
+
 
 def deferToAMPProcess(command, **kwargs):
     """
