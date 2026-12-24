@@ -1,9 +1,8 @@
-from twisted import logger
 from twisted.internet import error
 from twisted.protocols import amp
-from ampoule.commands import Echo, Shutdown, Ping
 
-
+from ampoule.commands import Echo, Ping, Shutdown
+from twisted import logger
 
 log = logger.Logger()
 
@@ -16,6 +15,7 @@ class AMPChild(amp.AMP):
     def connectionLost(self, reason):
         amp.AMP.connectionLost(self, reason)
         from twisted.internet import reactor
+
         try:
             reactor.stop()
         except error.ReactorNotRunning:
@@ -31,6 +31,7 @@ class AMPChild(amp.AMP):
             # if the shutdown wasn't explicit we presume that it's an
             # error condition and thus we return a -1 error returncode.
             import os
+
             os._exit(-1)
 
     def shutdown(self):
@@ -38,21 +39,24 @@ class AMPChild(amp.AMP):
         This method is needed to shutdown the child gently without
         generating an exception.
         """
-        log.info(u'Shutdown message received, goodbye.')
+        log.info("Shutdown message received, goodbye.")
         self.shutdown = True
         return {}
+
     Shutdown.responder(shutdown)
 
     def ping(self):
         """
         Ping the child and return an answer
         """
-        return {'response': "pong"}
+        return {"response": "pong"}
+
     Ping.responder(ping)
 
     def echo(self, data):
         """
         Echo some data through the child.
         """
-        return {'response': data}
+        return {"response": data}
+
     Echo.responder(echo)

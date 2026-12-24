@@ -3,11 +3,13 @@ This module implements a remote pool to use with AMP.
 """
 from twisted.protocols import amp
 
+
 class AMPProxy(amp.AMP):
     """
     A Proxy AMP protocol that forwards calls to a wrapped
     callRemote-like callable.
     """
+
     def __init__(self, wrapped, child):
         """
         @param wrapped: A callRemote-like callable that takes an
@@ -26,8 +28,9 @@ class AMPProxy(amp.AMP):
 
         localCd = set(self._commandDispatch.keys())
         childCd = set(self.child._commandDispatch.keys())
-        assert localCd.intersection(childCd) == set([b"StartTLS"]), \
-                    "Illegal method overriding in Proxy"
+        assert localCd.intersection(childCd) == set(
+            [b"StartTLS"]
+        ), "Illegal method overriding in Proxy"
 
     def locateResponder(self, name):
         """
@@ -49,6 +52,7 @@ class AMPProxy(amp.AMP):
         if name in cd:
             # If the command is there, then we forward stuff to it.
             commandClass, _responderFunc = cd[name]
+
             # We need to wrap the doWork function because the wrapping
             # call doesn't pass the command as first argument since it
             # thinks that we are the actual receivers and callable is
@@ -61,4 +65,3 @@ class AMPProxy(amp.AMP):
         # means that it might be in this class, so fallback to the
         # default behavior of this module.
         return amp.AMP.locateResponder(self, name)
-

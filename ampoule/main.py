@@ -1,19 +1,15 @@
-import os
-import sys
 import importlib.util
 import itertools
+import os
+import sys
 
+from twisted.internet import defer, error, protocol, reactor
+from twisted.protocols import amp
+from twisted.python import reflect, runtime
 from zope.interface import implementer
 
-from twisted import logger
-from twisted.internet import reactor, protocol, defer, error
-from twisted.python import reflect
-from twisted.protocols import amp
-from twisted.python import runtime
-
 from ampoule import iampoule
-
-
+from twisted import logger
 
 log = logger.Logger()
 
@@ -28,6 +24,7 @@ else:
     IS_WINDOWS = False
     TO_CHILD = 3
     FROM_CHILD = 4
+
 
 class AMPConnector(protocol.ProcessProtocol):
     """
@@ -68,7 +65,7 @@ class AMPConnector(protocol.ProcessProtocol):
         return self.transport.signalProcess(signalID)
 
     def connectionMade(self):
-        log.info(u'Subprocess {n} started.', n=self.name)
+        log.info("Subprocess {n} started.", n=self.name)
         self.amp.makeConnection(self)
 
     # Transport
@@ -86,10 +83,10 @@ class AMPConnector(protocol.ProcessProtocol):
         self.transport.loseConnection()
 
     def getPeer(self):
-        return ('subprocess',)
+        return ("subprocess",)
 
     def getHost(self):
-        return ('no host',)
+        return ("no host",)
 
     def childDataReceived(self, childFD, data):
         if childFD == FROM_CHILD:
@@ -99,15 +96,16 @@ class AMPConnector(protocol.ProcessProtocol):
 
     def errReceived(self, data):
         for line in data.strip().splitlines():
-            log.error(u'FROM {n}: {l}', n=self.name, l=line)
+            log.error("FROM {n}: {l}", n=self.name, l=line)
 
     def processEnded(self, status):
-        log.info(u'Process: {n} ended', n=self.name)
+        log.info("Process: {n} ended", n=self.name)
         self.amp.connectionLost(status)
         if status.check(error.ProcessDone):
-            self.finished.callback('')
+            self.finished.callback("")
             return
         self.finished.errback(status)
+
 
 BOOTSTRAP = """\
 import sys
@@ -152,15 +150,28 @@ def main(reactor, ampChildPath):
             ampChildInstance.__exit__(None, None, None)
 
 main(sys.argv[-2], sys.argv[-1])
-""" % (TO_CHILD, FROM_CHILD)
+""" % (
+    TO_CHILD,
+    FROM_CHILD,
+)
+
 
 @implementer(iampoule.IStarter)
 class ProcessStarter(object):
-
     connectorFactory = AMPConnector
-    def __init__(self, bootstrap=BOOTSTRAP, args=(), env={},
-                 path=None, uid=None, gid=None, usePTY=0,
-                 packages=(), childReactor="select"):
+
+    def __init__(
+        self,
+        bootstrap=BOOTSTRAP,
+        args=(),
+        env={},
+        path=None,
+        uid=None,
+        gid=None,
+        usePTY=0,
+        packages=(),
+        childReactor="select",
+    ):
         """
         @param bootstrap: Startup code for the child process
         @type  bootstrap: C{str}
@@ -215,15 +226,17 @@ class ProcessStarter(object):
                                  gid=%r,
                                  usePTY=%r,
                                  packages=%r,
-                                 childReactor=%r)""" % (self.bootstrap,
-                                                        self.args,
-                                                        self.env,
-                                                        self.path,
-                                                        self.uid,
-                                                        self.gid,
-                                                        self.usePTY,
-                                                        self.packages,
-                                                        self.childReactor)
+                                 childReactor=%r)""" % (
+            self.bootstrap,
+            self.args,
+            self.env,
+            self.path,
+            self.uid,
+            self.gid,
+            self.usePTY,
+            self.packages,
+            self.childReactor,
+        )
 
     def _checkRoundTrip(self, obj):
         """
@@ -234,8 +247,9 @@ class ProcessStarter(object):
         """
         tripped = reflect.namedAny(reflect.qual(obj))
         if tripped is not obj:
-            raise RuntimeError("importing %r is not the same as %r" %
-                               (reflect.qual(obj), obj))
+            raise RuntimeError(
+                "importing %r is not the same as %r" % (reflect.qual(obj), obj)
+            )
 
     def startAMPProcess(self, ampChild, ampParent=None, ampChildArgs=()):
         """
@@ -254,7 +268,6 @@ class ProcessStarter(object):
         args = ampChildArgs + (self.childReactor, fullPath)
         return self.startPythonProcess(prot, *args)
 
-
     def startPythonProcess(self, prot, *args):
         """
         @param prot: a L{protocol.ProcessProtocol} subclass
@@ -266,9 +279,17 @@ class ProcessStarter(object):
         @return: a tuple of the child process and the deferred finished.
                  finished triggers when the subprocess dies for any reason.
         """
-        spawnProcess(prot, self.bootstrap, self.args+args, env=self.env,
-                     path=self.path, uid=self.uid, gid=self.gid,
-                     usePTY=self.usePTY, packages=self.packages)
+        spawnProcess(
+            prot,
+            self.bootstrap,
+            self.args + args,
+            env=self.env,
+            path=self.path,
+            uid=self.uid,
+            gid=self.gid,
+            usePTY=self.usePTY,
+            packages=self.packages,
+        )
 
         # XXX: we could wait for startup here, but ... is there really any
         # reason to?  the pipe should be ready for writing.  The subprocess
@@ -277,21 +298,30 @@ class ProcessStarter(object):
         # synchronous.
         return prot.amp, prot.finished
 
-def spawnProcess(processProtocol, bootstrap, args=(), env={},
-                 path=None, uid=None, gid=None, usePTY=0,
-                 packages=()):
+
+def spawnProcess(
+    processProtocol,
+    bootstrap,
+    args=(),
+    env={},
+    path=None,
+    uid=None,
+    gid=None,
+    usePTY=0,
+    packages=(),
+):
     env = env.copy()
 
     pythonpath = []
     for pkg in packages:
         p = os.path.split(importlib.util.find_spec(pkg).origin)[0]
-        if p.startswith(os.path.join(sys.prefix, 'lib')):
+        if p.startswith(os.path.join(sys.prefix, "lib")):
             continue
         pythonpath.append(p)
     pythonpath = list(set(pythonpath))
-    pythonpath.extend(env.get('PYTHONPATH', '').split(os.pathsep))
-    env['PYTHONPATH'] = os.pathsep.join(pythonpath)
-    args = (sys.executable, '-c', bootstrap) + args
+    pythonpath.extend(env.get("PYTHONPATH", "").split(os.pathsep))
+    env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+    args = (sys.executable, "-c", bootstrap) + args
     # childFDs variable is needed because sometimes child processes
     # misbehave and use stdout to output stuff that should really go
     # to stderr. Of course child process might even use the wrong FDs
@@ -299,9 +329,18 @@ def spawnProcess(processProtocol, bootstrap, args=(), env={},
     # issues when I add support for the configuration object that can
     # fix this stuff in a more configurable way.
     if IS_WINDOWS:
-        return reactor.spawnProcess(processProtocol, sys.executable, args,
-                                    env, path, uid, gid, usePTY)
+        return reactor.spawnProcess(
+            processProtocol, sys.executable, args, env, path, uid, gid, usePTY
+        )
     else:
-        return reactor.spawnProcess(processProtocol, sys.executable, args,
-                                    env, path, uid, gid, usePTY,
-                                    childFDs={0:"w", 1:"r", 2:"r", 3:"w", 4:"r"})
+        return reactor.spawnProcess(
+            processProtocol,
+            sys.executable,
+            args,
+            env,
+            path,
+            uid,
+            gid,
+            usePTY,
+            childFDs={0: "w", 1: "r", 2: "r", 3: "w", 4: "r"},
+        )

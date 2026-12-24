@@ -1,18 +1,21 @@
 from twisted.internet import defer, reactor
 from twisted.internet.protocol import ClientFactory
-from twisted.trial import unittest
 from twisted.protocols import amp
+from twisted.trial import unittest
 
-from ampoule import service, child, pool
+from ampoule import child, pool, service
 from ampoule.commands import Echo
+
 
 class ClientAMP(amp.AMP):
     factory = None
+
     def connectionMade(self):
         if self.factory is not None:
             self.factory.theProto = self
-            if hasattr(self.factory, 'onMade'):
+            if hasattr(self.factory, "onMade"):
                 self.factory.onMade.callback(None)
+
 
 class TestAMPProxy(unittest.TestCase):
     def setUp(self):
@@ -29,13 +32,15 @@ class TestAMPProxy(unittest.TestCase):
         self.clientFactory = ClientFactory()
         self.clientFactory.protocol = ClientAMP
         d = self.clientFactory.onMade = defer.Deferred()
-        self.clientConn = reactor.connectTCP("127.0.0.1",
-                                self.proxy_port,
-                                self.clientFactory)
+        self.clientConn = reactor.connectTCP(
+            "127.0.0.1", self.proxy_port, self.clientFactory
+        )
         self.addCleanup(self.clientConn.disconnect)
         self.addCleanup(self.svc.stopService)
+
         def setClient(_):
             self.client = self.clientFactory.theProto
+
         return d.addCallback(setClient)
 
     def test_forwardCall(self):
@@ -45,5 +50,5 @@ class TestAMPProxy(unittest.TestCase):
         """
         DATA = b"hello"
         return self.client.callRemote(Echo, data=DATA).addCallback(
-            self.assertEquals, {'response': DATA}
+            self.assertEquals, {"response": DATA}
         )

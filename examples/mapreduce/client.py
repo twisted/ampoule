@@ -4,30 +4,32 @@
 # mapreduce child, like this:
 # twistd -no ampoule --child=mapreduce.MapReducer
 
-from twisted.internet.protocol import ClientFactory
-from twisted.python import filepath as fp
-from twisted.internet import reactor, defer
-from twisted.protocols import amp
+import collections
 
 from mapreduce import Map, Reduce
+from twisted.internet import defer, reactor
+from twisted.internet.protocol import ClientFactory
+from twisted.protocols import amp
+from twisted.python import filepath as fp
+
 from ampoule.util import mainpoint
 
-import collections
 
 def mymap(in_, out):
     """
     I'm the mapping function executed in the pool.
     """
-    aggregation = collections.defaultdict(lambda : 0)
+    aggregation = collections.defaultdict(lambda: 0)
 
     for line in in_.getContent().splitlines():
         for word in line.split():
             word.strip(",:;.'\"[]{}()*&^%$#@!`~><\\+=-_")
             aggregation[word] += 1
 
-    f = out.open('wb')
-    f.write("\n".join("%s %s" % word_frequency
-                      for word_frequency in aggregation.items()))
+    f = out.open("wb")
+    f.write(
+        "\n".join("%s %s" % word_frequency for word_frequency in aggregation.items())
+    )
     f.close()
 
 
@@ -35,18 +37,20 @@ def myreduce(files, out):
     """
     I'm the reducer function applied to a directory in the pool.
     """
-    aggregation = collections.defaultdict(lambda : 0)
+    aggregation = collections.defaultdict(lambda: 0)
     for f in files:
         for line in f.getContent().splitlines():
             key, freq = line.split()
             aggregation[key] += int(freq)
 
-    sorted_aggregation = sorted(aggregation.items(),
-                                key=lambda t: t[1], reverse=True)
-    f = out.open('ab')
-    f.write("\n".join("%s %s" % word_frequency for word_frequency in sorted_aggregation))
-    f.write('\n')
+    sorted_aggregation = sorted(aggregation.items(), key=lambda t: t[1], reverse=True)
+    f = out.open("ab")
+    f.write(
+        "\n".join("%s %s" % word_frequency for word_frequency in sorted_aggregation)
+    )
+    f.write("\n")
     f.close()
+
 
 def map_step(pool, directory, resultdir):
     """
@@ -59,9 +63,12 @@ def map_step(pool, directory, resultdir):
 
     l = []
     for filename in directory.children():
-        l.append(pool.callRemote(Map, mapper=mymap, filename=filename, outdir=outputdir))
+        l.append(
+            pool.callRemote(Map, mapper=mymap, filename=filename, outdir=outputdir)
+        )
 
     return defer.DeferredList(l).addCallback(lambda _: outputdir)
+
 
 def reduce_step(outputdir, pool, resultdir):
     """
@@ -69,13 +76,6 @@ def reduce_step(outputdir, pool, resultdir):
     is fully processed and that there's a single reduce process per directory.
     """
     return pool.callRemote(Reduce, reducer=myreduce, directory=outputdir)
-
-
-
-
-
-
-
 
 
 # Some boilerplate code that is useful to define how to use the
@@ -92,11 +92,13 @@ class AMPFactory(ClientFactory):
         self.resultdir = resultdir
         self.steps = steps
 
+
 class ClientAMP(amp.AMP):
     """
     The main orchestration logic in this process, how every function
     in this file is called and in which order and what they do.
     """
+
     @defer.inlineCallbacks
     def connectionMade(self):
         amp.AMP.connectionMade(self)
@@ -111,6 +113,7 @@ class ClientAMP(amp.AMP):
         yield defer.DeferredList(l)
         reactor.stop()
 
+
 def process(dirs, resultdir, steps):
     """
     setup twisted and run it with the known parameters.
@@ -119,6 +122,7 @@ def process(dirs, resultdir, steps):
     c.protocol = ClientAMP
     reactor.connectTCP("127.0.0.1", 8901, c)
     reactor.run()
+
 
 @mainpoint
 def main(args):
@@ -133,4 +137,3 @@ def main(args):
     results.makedirs()
     steps = [map_step, reduce_step]
     process(directory_names, results, steps)
-
